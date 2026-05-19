@@ -3,7 +3,7 @@ services:
     name: shortcut-mcp-server
     runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: NODE_OPTIONS=--max-old-space-size=460 npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /health
     envVars:
