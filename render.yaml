@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: shortcut-mcp-server
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SHORTCUT_API_TOKEN
+        sync: false
+      - key: MCP_AUTH_TOKEN
+        sync: false
+      - key: SHORTCUT_DEFAULT_GROUP_ID
+        value: 69d37a58-0ef6-42a1-90f4-b29202007c42
+      - key: SHORTCUT_DEFAULT_WORKFLOW_STATE_ID
+        value: "500000006"
