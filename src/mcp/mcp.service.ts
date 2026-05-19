@@ -3,19 +3,26 @@ import { Injectable } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { SheetsService } from '../sheets/sheets.service';
 import { ShortcutService } from '../shortcut/shortcut.service';
 import type { StoryType } from '../shortcut/shortcut.types';
 
 @Injectable()
 export class McpService {
-  constructor(private readonly shortcut: ShortcutService) {}
+  constructor(
+    private readonly shortcut: ShortcutService,
+    private readonly sheets: SheetsService,
+  ) {}
 
   createServer(): McpServer {
     const server = new McpServer(
-      { name: 'shortcut-mcp-server', version: '1.0.0' },
+      { name: 'shortcut-mcp-server', version: '1.1.0' },
       {
         instructions:
-          'Shortcut tools for indiraivfgenai. Use shortcut_list_workflow_states before updating status. Story IDs are numeric (e.g. 32 for sc-32).',
+          'Shortcut + Google Sheets for indiraivfgenai. Story IDs are numeric (e.g. 32 for sc-32). ' +
+          'Use shortcut_list_workflow_states for status IDs. ' +
+          'Sheets tools need GOOGLE_SHEETS_SPREADSHEET_ID and GOOGLE_SERVICE_ACCOUNT_JSON. ' +
+          'Use shortcut_export_story_to_sheet for one story, or google_sheets_sync_done_stories to sync all done-type states.',
       },
     );
 
@@ -74,16 +81,20 @@ export class McpService {
           name: z.string().describe('New title'),
           description: z.string().describe('New body'),
           workflow_state_id: z.number().describe('New workflow state ID'),
-          archived: z.boolean().describe('Archive the story'),
+          archived: z.string().describe('Set to "true" or "false"'),
         },
       },
       async (args): Promise<CallToolResult> => {
         try {
+          let archived: boolean | undefined;
+          if (args.archived === 'true') archived = true;
+          if (args.archived === 'false') archived = false;
+
           const story = await this.shortcut.updateStory(args.story_id, {
             name: args.name || undefined,
             description: args.description || undefined,
             workflow_state_id: args.workflow_state_id || undefined,
-            archived: args.archived,
+            archived,
           });
           return this.jsonResult(story);
         } catch (error) {
@@ -134,6 +145,113 @@ export class McpService {
             })),
           );
           return this.jsonResult({ workflows, states });
+        } catch (error) {
+          return this.errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'shortcut_export_story_to_sheet',
+      {
+        description:
+          'Export one Shortcut story to Google Sheets (title, description, status). Updates row if story ID already exists.',
+        inputSchema: {
+          story_id: z.number().describe('Numeric Shortcut story ID'),
+        },
+      },
+      async (args): Promise<CallToolResult> => {
+        try {
+          if (!this.sheets.isConfigured()) {
+            return this.errorResult(
+              new Error(
+                'Google Sheets not configured. Set GOOGLE_SHEETS_SPREADSHEET_ID and GOOGLE_SERVICE_ACCOUNT_JSON.',
+              ),
+            );
+          }
+
+          const story = await this.shortcut.getStory(args.story_id);
+          const status = await this.shortcut.resolveWorkflowStateName(
+            story.workflow_state_id,
+          );
+          const result = await this.sheets.appendOrUpdateStoryRow(
+            this.sheets.storyToRow(story, status),
+          );
+          return this.jsonResult({ story, sheets: result });
+        } catch (error) {
+          return this.errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'google_sheets_append_story',
+      {
+        description:
+          'Append or update a row in Google Sheets with title, description, and status (manual values).',
+        inputSchema: {
+          story_id: z.number().describe('Story ID for the row key'),
+          title: z.string().describe('Title column'),
+          description: z.string().describe('Description column'),
+          status: z.string().describe('Status column'),
+          url: z.string().describe('Story URL (optional)'),
+        },
+      },
+      async (args): Promise<CallToolResult> => {
+        try {
+          if (!this.sheets.isConfigured()) {
+            return this.errorResult(
+              new Error(
+                'Google Sheets not configured. Set GOOGLE_SHEETS_SPREADSHEET_ID and GOOGLE_SERVICE_ACCOUNT_JSON.',
+              ),
+            );
+          }
+
+          const result = await this.sheets.appendOrUpdateStoryRow({
+            storyId: args.story_id,
+            title: args.title,
+            description: args.description || '',
+            status: args.status,
+            url: args.url || '',
+            syncedAt: new Date().toISOString(),
+          });
+          return this.jsonResult(result);
+        } catch (error) {
+          return this.errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'google_sheets_sync_done_stories',
+      {
+        description:
+          'Find all Shortcut stories in done-type workflow states and sync them to Google Sheets (title, description, status).',
+        inputSchema: {
+          page_size: z.number().describe('Max stories per state search (default 50)'),
+        },
+      },
+      async (args): Promise<CallToolResult> => {
+        try {
+          if (!this.sheets.isConfigured()) {
+            return this.errorResult(
+              new Error(
+                'Google Sheets not configured. Set GOOGLE_SHEETS_SPREADSHEET_ID and GOOGLE_SERVICE_ACCOUNT_JSON.',
+              ),
+            );
+          }
+
+          const stories = await this.shortcut.fetchStoriesInDoneStates(
+            args.page_size || 50,
+          );
+          const result = await this.sheets.syncStories(stories, (story) =>
+            this.shortcut.resolveWorkflowStateName(story.workflow_state_id),
+          );
+
+          return this.jsonResult({
+            ...result,
+            storiesFound: stories.length,
+          });
         } catch (error) {
           return this.errorResult(error);
         }

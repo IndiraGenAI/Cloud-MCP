@@ -67,6 +67,69 @@ export class ShortcutService {
     return this.request<Workflow[]>('GET', '/workflows');
   }
 
+  async resolveWorkflowStateName(stateId: number): Promise<string> {
+    const map = await this.getWorkflowStateMap();
+    return map.get(stateId) ?? `State ${stateId}`;
+  }
+
+  async fetchStoriesInDoneStates(pageSize = 50): Promise<ShortcutStory[]> {
+    const doneStateIds = this.getDoneStateIds();
+    const workflows = await this.listWorkflows();
+    const doneStates = workflows.flatMap((w) =>
+      w.states.filter((s) =>
+        doneStateIds.length > 0
+          ? doneStateIds.includes(s.id)
+          : s.type === 'done',
+      ),
+    );
+
+    const stories: ShortcutStory[] = [];
+    const seen = new Set<number>();
+
+    for (const state of doneStates) {
+      const result = await this.searchStories(
+        `state:"${state.name}"`,
+        pageSize,
+      );
+      for (const story of result.data) {
+        if (!seen.has(story.id)) {
+          seen.add(story.id);
+          stories.push(story);
+        }
+      }
+    }
+
+    return stories;
+  }
+
+  private workflowStateMap: Map<number, string> | null = null;
+
+  private async getWorkflowStateMap(): Promise<Map<number, string>> {
+    if (this.workflowStateMap) {
+      return this.workflowStateMap;
+    }
+    const workflows = await this.listWorkflows();
+    const map = new Map<number, string>();
+    for (const workflow of workflows) {
+      for (const state of workflow.states) {
+        map.set(state.id, state.name);
+      }
+    }
+    this.workflowStateMap = map;
+    return map;
+  }
+
+  private getDoneStateIds(): number[] {
+    const raw = this.config.get<string>('SHORTCUT_DONE_STATE_IDS', '');
+    if (!raw.trim()) {
+      return [];
+    }
+    return raw
+      .split(',')
+      .map((id) => Number(id.trim()))
+      .filter((id) => Number.isFinite(id) && id > 0);
+  }
+
   private async request<T>(
     method: string,
     path: string,
