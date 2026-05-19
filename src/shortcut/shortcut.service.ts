@@ -38,22 +38,36 @@ export class ShortcutService {
         input.workflow_state_id ?? this.defaultWorkflowStateId,
     };
 
-    return this.request<ShortcutStory>('POST', '/stories', body);
+    const { data } = await this.rawRequest<ShortcutStory>(
+      'POST',
+      '/stories',
+      body,
+    );
+    return data as ShortcutStory;
   }
 
   async getStory(storyId: number): Promise<ShortcutStory> {
-    return this.request<ShortcutStory>('GET', `/stories/${storyId}`);
+    const { data } = await this.rawRequest<ShortcutStory>(
+      'GET',
+      `/stories/${storyId}`,
+    );
+    return data as ShortcutStory;
   }
 
   async updateStory(
     storyId: number,
     input: UpdateStoryInput,
   ): Promise<ShortcutStory> {
-    return this.request<ShortcutStory>('PUT', `/stories/${storyId}`, input);
+    const { data } = await this.rawRequest<ShortcutStory>(
+      'PUT',
+      `/stories/${storyId}`,
+      input,
+    );
+    return data as ShortcutStory;
   }
 
   async deleteStory(storyId: number): Promise<void> {
-    await this.request<void>('DELETE', `/stories/${storyId}`);
+    await this.rawRequest('DELETE', `/stories/${storyId}`);
   }
 
   async searchStories(query: string, pageSize = 25): Promise<ShortcutSearchResult> {
@@ -61,14 +75,24 @@ export class ShortcutService {
       query,
       page_size: String(pageSize),
     });
-    return this.request<ShortcutSearchResult>(
+    const { data } = await this.rawRequest<ShortcutSearchResult>(
       'GET',
       `/search/stories?${params.toString()}`,
     );
+    return data as ShortcutSearchResult;
   }
 
   async listWorkflows(): Promise<Workflow[]> {
-    return this.request<Workflow[]>('GET', '/workflows');
+    const { data } = await this.rawRequest<Workflow[]>('GET', '/workflows');
+    return data as Workflow[];
+  }
+
+  async rawRequest<T = unknown>(
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ status: number; data: T | null }> {
+    return this.request<T>(method, path, body);
   }
 
   async resolveWorkflowStateName(stateId: number): Promise<string> {
@@ -138,7 +162,7 @@ export class ShortcutService {
     method: string,
     path: string,
     body?: unknown,
-  ): Promise<T> {
+  ): Promise<{ status: number; data: T | null }> {
     const url = `${SHORTCUT_API_BASE}${path}`;
     const response = await fetch(url, {
       method,
@@ -172,6 +196,10 @@ export class ShortcutService {
       throw new Error(`Shortcut API error (${response.status}): ${message}`);
     }
 
-    return payload as T;
+    if (response.status === 204) {
+      return { status: 204, data: null };
+    }
+
+    return { status: response.status, data: payload as T };
   }
 }

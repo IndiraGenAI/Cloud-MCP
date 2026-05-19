@@ -15,6 +15,51 @@ Remote [Model Context Protocol](https://modelcontextprotocol.io/) server for [Sh
 | `shortcut_export_story_to_sheet` | Export one story (title, description, status) to Google Sheets |
 | `google_sheets_append_story` | Append/update a row manually by story ID |
 | `google_sheets_sync_done_stories` | Sync all stories in done-type states to the sheet |
+| `shortcut_capabilities` | Discover generic API access rules, allowlist, and recent audit log |
+| `shortcut_api_request` | Call any allowed Shortcut REST v3 endpoint (self-extending) |
+
+## Generic Shortcut API (`shortcut_api_request`)
+
+Use **`shortcut_capabilities`** first to see the path allowlist, confirmation rules, and examples.
+
+### Path allowlist
+
+Only paths starting with these prefixes are allowed (override via `SHORTCUT_API_PATH_ALLOWLIST` env, comma-separated):
+
+`/stories`, `/epics`, `/iterations`, `/labels`, `/workflows`, `/groups`, `/search`
+
+### Confirmation (destructive operations)
+
+| Operation | Rule |
+|-----------|------|
+| **DELETE** | Requires `confirm: true` or returns `confirmation_required` (no API call) |
+| **PUT** with `archived: true` | Same confirmation requirement |
+
+Example — preview delete (no execution):
+
+```json
+{ "method": "DELETE", "path": "/stories/52" }
+```
+
+Response includes `confirmation_required: true` and a description. Re-run with `confirm: true` to execute.
+
+### Story sheet sync
+
+Successful **POST/PUT/DELETE** on `/stories` auto-syncs to Google Sheets (same as typed tools). Responses include `sheetSync` when applicable.
+
+### Audit log
+
+Every generic API attempt is logged (method, path, status, timestamp). Recent entries are returned by `shortcut_capabilities`.
+
+### Promote to a typed tool
+
+If you use the same call often, generate a scaffold snippet:
+
+```bash
+npx ts-node scripts/scaffold-tool.ts scripts/example-tool.spec.json
+```
+
+Paste the output into `mcp.service.ts` and adjust as needed.
 
 ## Prerequisites
 
@@ -116,6 +161,7 @@ Repo: [github.com/IndiraGenAI/Cloud-MCP](https://github.com/IndiraGenAI/Cloud-MC
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | For Sheets | Service account key JSON |
 | `GOOGLE_SHEETS_TAB_NAME` | No | Worksheet tab name |
 | `SHORTCUT_DONE_STATE_IDS` | No | Limit sync to specific state IDs |
+| `SHORTCUT_API_PATH_ALLOWLIST` | No | Override prefixes for `shortcut_api_request` |
 
 ## Security
 

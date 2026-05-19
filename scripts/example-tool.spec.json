@@ -1,0 +1,7 @@
+{
+  "name": "shortcut_list_epics",
+  "description": "List all epics in Shortcut",
+  "params": {},
+  "method": "GET",
+  "path": "/epics"
+}
