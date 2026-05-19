@@ -5,7 +5,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { SheetsService } from '../sheets/sheets.service';
 import { ShortcutService } from '../shortcut/shortcut.service';
-import type { StoryType } from '../shortcut/shortcut.types';
+import type { StoryType, UpdateStoryInput } from '../shortcut/shortcut.types';
 
 @Injectable()
 export class McpService {
@@ -75,27 +75,56 @@ export class McpService {
     server.registerTool(
       'shortcut_update_story',
       {
-        description: 'Update story fields or workflow state (status)',
+        description:
+          'Update story fields or workflow state (status). Only pass fields you want to change.',
         inputSchema: {
           story_id: z.number().describe('Numeric story ID'),
-          name: z.string().describe('New title'),
-          description: z.string().describe('New body'),
-          workflow_state_id: z.number().describe('New workflow state ID'),
-          archived: z.string().describe('Set to "true" or "false"'),
+          name: z.string().optional().describe('New title'),
+          description: z.string().optional().describe('New body'),
+          workflow_state_id: z
+            .number()
+            .optional()
+            .describe('New workflow state ID (status)'),
+          archived: z
+            .union([z.string(), z.boolean()])
+            .optional()
+            .describe(
+              'Archive: string "true"/"false" or boolean — omit for status-only updates',
+            ),
         },
       },
       async (args): Promise<CallToolResult> => {
         try {
-          let archived: boolean | undefined;
-          if (args.archived === 'true') archived = true;
-          if (args.archived === 'false') archived = false;
+          const payload: UpdateStoryInput = {};
 
-          const story = await this.shortcut.updateStory(args.story_id, {
-            name: args.name || undefined,
-            description: args.description || undefined,
-            workflow_state_id: args.workflow_state_id || undefined,
-            archived,
-          });
+          if (typeof args.name === 'string' && args.name.trim() !== '') {
+            payload.name = args.name;
+          }
+          if (
+            typeof args.description === 'string' &&
+            args.description.trim() !== ''
+          ) {
+            payload.description = args.description;
+          }
+          if (
+            typeof args.workflow_state_id === 'number' &&
+            args.workflow_state_id > 0
+          ) {
+            payload.workflow_state_id = args.workflow_state_id;
+          }
+          if (typeof args.archived === 'boolean') {
+            payload.archived = args.archived;
+          } else if (
+            typeof args.archived === 'string' &&
+            args.archived.trim() !== ''
+          ) {
+            payload.archived = args.archived.toLowerCase() === 'true';
+          }
+
+          const story = await this.shortcut.updateStory(
+            args.story_id,
+            payload,
+          );
           return this.jsonResult(story);
         } catch (error) {
           return this.errorResult(error);
