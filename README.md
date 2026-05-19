@@ -6,9 +6,10 @@ Remote [Model Context Protocol](https://modelcontextprotocol.io/) server for [Sh
 
 | Tool | Description |
 |------|-------------|
-| `shortcut_create_story` | Create a story/ticket |
+| `shortcut_create_story` | Create a story/ticket (auto-syncs to Google Sheets when configured) |
 | `shortcut_get_story` | Read a story by ID |
-| `shortcut_update_story` | Update name, description, or workflow state (status) |
+| `shortcut_update_story` | Update name, description, or workflow state (auto-syncs to sheet) |
+| `shortcut_delete_story` | Delete in Shortcut and mark sheet row status as `Deleted` |
 | `shortcut_search_stories` | Search stories with Shortcut query syntax |
 | `shortcut_list_workflow_states` | List workflow state IDs for status updates |
 | `shortcut_export_story_to_sheet` | Export one story (title, description, status) to Google Sheets |

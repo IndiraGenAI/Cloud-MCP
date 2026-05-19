@@ -3,26 +3,29 @@ import { Injectable } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import { SheetSyncService } from '../sheets/sheet-sync.service';
 import { SheetsService } from '../sheets/sheets.service';
 import { ShortcutService } from '../shortcut/shortcut.service';
-import type { StoryType, UpdateStoryInput } from '../shortcut/shortcut.types';
+import type { ShortcutStory, StoryType, UpdateStoryInput } from '../shortcut/shortcut.types';
 
 @Injectable()
 export class McpService {
   constructor(
     private readonly shortcut: ShortcutService,
     private readonly sheets: SheetsService,
+    private readonly sheetSync: SheetSyncService,
   ) {}
 
   createServer(): McpServer {
     const server = new McpServer(
-      { name: 'shortcut-mcp-server', version: '1.1.0' },
+      { name: 'shortcut-mcp-server', version: '1.2.0' },
       {
         instructions:
           'Shortcut + Google Sheets for indiraivfgenai. Story IDs are numeric (e.g. 32 for sc-32). ' +
           'Use shortcut_list_workflow_states for status IDs. ' +
           'Sheets tools need GOOGLE_SHEETS_SPREADSHEET_ID and GOOGLE_SERVICE_ACCOUNT_JSON. ' +
-          'Use shortcut_export_story_to_sheet for one story, or google_sheets_sync_done_stories to sync all done-type states.',
+          'create/update/delete story tools auto-sync to the CloudMCP sheet when configured. ' +
+          'Use shortcut_export_story_to_sheet for manual one-off export, or google_sheets_sync_done_stories to sync all done-type states.',
       },
     );
 
@@ -47,7 +50,8 @@ export class McpService {
             workflow_state_id: args.workflow_state_id || undefined,
             group_id: args.group_id || undefined,
           });
-          return this.jsonResult(story);
+          const sheetSync = await this.sheetSync.upsertStoryRow(story);
+          return this.jsonResult({ ...story, sheetSync });
         } catch (error) {
           return this.errorResult(error);
         }
@@ -125,7 +129,44 @@ export class McpService {
             args.story_id,
             payload,
           );
-          return this.jsonResult(story);
+          const sheetSync = await this.sheetSync.upsertStoryRow(story);
+          return this.jsonResult({ ...story, sheetSync });
+        } catch (error) {
+          return this.errorResult(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      'shortcut_delete_story',
+      {
+        description:
+          'Delete a Shortcut story and mark its Google Sheet row as Deleted (status column).',
+        inputSchema: {
+          story_id: z.number().describe('Numeric story ID to delete'),
+        },
+      },
+      async (args): Promise<CallToolResult> => {
+        try {
+          let snapshot: ShortcutStory | undefined;
+          try {
+            snapshot = await this.shortcut.getStory(args.story_id);
+          } catch {
+            // Story may already be gone; still attempt Shortcut delete + sheet mark.
+          }
+
+          await this.shortcut.deleteStory(args.story_id);
+
+          const sheetSync = await this.sheetSync.markStoryDeleted(
+            args.story_id,
+            snapshot,
+          );
+
+          return this.jsonResult({
+            deleted: true,
+            story_id: args.story_id,
+            sheetSync,
+          });
         } catch (error) {
           return this.errorResult(error);
         }
@@ -200,13 +241,11 @@ export class McpService {
           }
 
           const story = await this.shortcut.getStory(args.story_id);
-          const status = await this.shortcut.resolveWorkflowStateName(
-            story.workflow_state_id,
-          );
-          const result = await this.sheets.appendOrUpdateStoryRow(
-            this.sheets.storyToRow(story, status),
-          );
-          return this.jsonResult({ story, sheets: result });
+          const sheetSync = await this.sheetSync.upsertStoryRow(story);
+          if (!sheetSync.ok) {
+            return this.errorResult(new Error(sheetSync.error));
+          }
+          return this.jsonResult({ story, sheets: sheetSync.result });
         } catch (error) {
           return this.errorResult(error);
         }

@@ -52,6 +52,10 @@ export class ShortcutService {
     return this.request<ShortcutStory>('PUT', `/stories/${storyId}`, input);
   }
 
+  async deleteStory(storyId: number): Promise<void> {
+    await this.request<void>('DELETE', `/stories/${storyId}`);
+  }
+
   async searchStories(query: string, pageSize = 25): Promise<ShortcutSearchResult> {
     const params = new URLSearchParams({
       query,

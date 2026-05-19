@@ -22,3 +22,15 @@ export interface SheetsSyncResult {
   skipped: number;
   errors: string[];
 }
+
+export type SheetSyncOk = {
+  ok: true;
+  result: SheetsAppendResult;
+};
+
+export type SheetSyncError = {
+  ok: false;
+  error: string;
+};
+
+export type SheetSyncResult = SheetSyncOk | SheetSyncError;
