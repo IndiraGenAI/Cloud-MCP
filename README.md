@@ -107,7 +107,7 @@ Server runs at `http://localhost:3000`. MCP endpoint: `http://localhost:3000/mcp
 
 1. Open **[Deploy from GitHub](https://railway.com/new/github)** and sign in.
 2. Select repository **`IndiraGenAI/Cloud-MCP`** (branch `main`).
-3. Railway reads `railway.toml` — build: `npm ci && npm run build`, start: `npm start`.
+3. Railway reads `railway.toml` — build: `npm ci --include=dev && npm run build` (SWC compile, no full `tsc` emit), start: `npm start`.
 4. Open the service → **Variables** and add:
 
    | Variable | Required |
