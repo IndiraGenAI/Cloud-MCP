@@ -1,6 +1,6 @@
 # Shortcut MCP Server
 
-Remote [Model Context Protocol](https://modelcontextprotocol.io/) server for [Shortcut](https://shortcut.com), built with **NestJS** and deployable on **Render**. Connect it from **Claude** (or Cursor) using a Remote MCP server URL.
+Remote [Model Context Protocol](https://modelcontextprotocol.io/) server for [Shortcut](https://shortcut.com), built with **NestJS** and deployable on **[Railway](https://railway.com)**. Connect it from **Claude** (or Cursor) using a Remote MCP server URL.
 
 ## Tools
 
@@ -15,7 +15,7 @@ Remote [Model Context Protocol](https://modelcontextprotocol.io/) server for [Sh
 ## Prerequisites
 
 1. [Shortcut API token](https://app.shortcut.com/settings/account/api-tokens) with read/write access
-2. [Render](https://render.com) account (or run locally)
+2. [Railway](https://railway.com) account (GitHub login)
 3. Claude or Cursor with **Remote MCP** support
 
 ## Local development
@@ -31,42 +31,39 @@ npm start
 
 Server runs at `http://localhost:3000`. MCP endpoint: `http://localhost:3000/mcp`.
 
-## Deploy to Render
+## Deploy to Railway
 
-### Option A — Blueprint (`render.yaml`)
+1. Open **[Deploy from GitHub](https://railway.com/new/github)** and sign in.
+2. Select repository **`IndiraGenAI/Cloud-MCP`** (branch `main`).
+3. Railway reads `railway.toml` — build: `npm ci && npm run build`, start: `npm start`.
+4. Open the service → **Variables** and add:
 
-1. Push this repo to GitHub.
-2. In Render: **New → Blueprint** and connect the repo.
-3. Set environment variables in the Render dashboard:
-   - `SHORTCUT_API_TOKEN` — your Shortcut API token
-   - `MCP_AUTH_TOKEN` — a strong random secret (recommended)
-4. Deploy. Note your service URL, e.g. `https://shortcut-mcp-server.onrender.com`.
+   | Variable | Required |
+   |----------|----------|
+   | `SHORTCUT_API_TOKEN` | Yes |
+   | `MCP_AUTH_TOKEN` | Recommended |
+   | `SHORTCUT_DEFAULT_GROUP_ID` | Optional (`69d37a58-0ef6-42a1-90f4-b29202007c42`) |
+   | `SHORTCUT_DEFAULT_WORKFLOW_STATE_ID` | Optional (`500000006`) |
 
-### Option B — Manual Web Service
+5. **Settings** → **Networking** → **Generate Domain** (e.g. `cloud-mcp-production.up.railway.app`).
+6. Verify: `https://YOUR-DOMAIN/health` → `{"status":"ok",...}`
 
-1. **New → Web Service** → connect repo.
-2. **Build command:** `npm install && npm run build`
-3. **Start command:** `npm start`
-4. **Health check path:** `/health`
-5. Add the same env vars as above.
+Repo: [github.com/IndiraGenAI/Cloud-MCP](https://github.com/IndiraGenAI/Cloud-MCP)
 
 ## Connect in Claude
 
-1. Open Claude settings → **Integrations** / **MCP** (Remote MCP).
-2. Add a remote MCP server:
-   - **URL:** `https://YOUR-SERVICE.onrender.com/mcp`
-   - If you set `MCP_AUTH_TOKEN`, add header: `Authorization: Bearer YOUR_MCP_AUTH_TOKEN`
-3. Save and verify tools appear (`shortcut_create_story`, etc.).
+1. Claude → **Settings** → **Integrations** / **MCP** → **Add remote MCP server**
+2. **URL:** `https://YOUR-DOMAIN/mcp`
+3. If you set `MCP_AUTH_TOKEN`, add header: `Authorization: Bearer YOUR_MCP_AUTH_TOKEN`
+4. Save and confirm tools appear (`shortcut_create_story`, etc.).
 
 ## Connect in Cursor
-
-Add to `.cursor/mcp.json` (project) or user MCP config:
 
 ```json
 {
   "mcpServers": {
     "shortcut-remote": {
-      "url": "https://YOUR-SERVICE.onrender.com/mcp",
+      "url": "https://YOUR-DOMAIN/mcp",
       "headers": {
         "Authorization": "Bearer YOUR_MCP_AUTH_TOKEN"
       }
@@ -75,25 +72,22 @@ Add to `.cursor/mcp.json` (project) or user MCP config:
 }
 ```
 
-Omit `headers` if `MCP_AUTH_TOKEN` is not set (not recommended for public Render URLs).
-
 ## Environment variables
 
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `SHORTCUT_API_TOKEN` | Yes | Shortcut API token |
 | `MCP_AUTH_TOKEN` | Recommended | Bearer token to protect `/mcp` |
-| `SHORTCUT_DEFAULT_GROUP_ID` | No | Team UUID for new stories (default: Ticketing) |
-| `SHORTCUT_DEFAULT_WORKFLOW_STATE_ID` | No | Initial state ID (default: Backlog `500000006`) |
-| `PORT` | No | Set by Render automatically |
+| `SHORTCUT_DEFAULT_GROUP_ID` | No | Team UUID for new stories |
+| `SHORTCUT_DEFAULT_WORKFLOW_STATE_ID` | No | Initial state ID (Backlog `500000006`) |
+| `PORT` | No | Set automatically by Railway |
 
 ## Security
 
-- **Never commit** API tokens. Use Render secret env vars only.
-- If a token was shared in chat or logs, **rotate it** in Shortcut settings.
+- **Never commit** API tokens (`.env` is gitignored).
+- Rotate tokens if they were ever exposed in chat or logs.
 - Always set `MCP_AUTH_TOKEN` on public deployments.
 
 ## Workspace
 
 - Shortcut: [indiraivfgenai](https://app.shortcut.com/indiraivfgenai/stories/space/10)
-- Tracking story: [sc-32](https://app.shortcut.com/indiraivfgenai/story/32)
